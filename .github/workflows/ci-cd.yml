@@ -1,0 +1,97 @@
+name: Deploy Flask App to ECS
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+
+    env:
+      AWS_REGION: ${{ secrets.AWS_REGION }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY }}
+      ECS_CLUSTER: ${{ secrets.ECS_CLUSTER }}
+      ECS_SERVICE: ${{ secrets.ECS_SERVICE }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      PINECONE_API_KEY: ${{ secrets.PINECONE_API_KEY }}
+      PINECONE_ENVIRONMENT: ${{ secrets.PINECONE_ENVIRONMENT }}
+      AWS_BUCKET_NAME: ${{ secrets.AWS_BUCKET_NAME }}
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v3
+
+      - name: Configure AWS CLI
+        uses: aws-actions/configure-aws-credentials@v2
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v1
+
+      - name: Build Docker image
+        run: |
+          echo "🔨 Building Docker image..."
+          IMAGE_TAG=${GITHUB_SHA::8}
+          docker build -t $ECR_REPOSITORY:$IMAGE_TAG .
+          docker tag $ECR_REPOSITORY:$IMAGE_TAG $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$IMAGE_TAG
+          echo "✅ Docker image built: $ECR_REPOSITORY:$IMAGE_TAG"
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+
+      - name: Push Docker image to ECR
+        run: |
+          echo "📤 Pushing Docker image to ECR..."
+          IMAGE_TAG=${GITHUB_SHA::8}
+          docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$IMAGE_TAG
+          echo "✅ Docker image pushed: $ECR_REPOSITORY:$IMAGE_TAG"
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+
+      - name: Update ECS service with new image
+        run: |
+          echo "🚀 Updating ECS service with new image..."
+          IMAGE_TAG=${GITHUB_SHA::8}
+          aws ecs update-service \
+            --cluster $ECS_CLUSTER \
+            --service $ECS_SERVICE \
+            --force-new-deployment \
+            --region $AWS_REGION \
+            --output json
+          echo "✅ ECS service updated successfully"
+
+      - name: Ensure CloudWatch log group exists
+        run: |
+          echo "📄 Checking CloudWatch log group..."
+          if ! aws logs describe-log-groups --log-group-name-prefix "/ecs/$ECS_SERVICE" | grep -q "/ecs/$ECS_SERVICE"; then
+            echo "📄 Log group not found. Creating..."
+            aws logs create-log-group --log-group-name "/ecs/$ECS_SERVICE"
+            echo "✅ Log group created"
+          else
+            echo "✅ Log group already exists"
+          fi
+
+      - name: Fetch latest ECS task logs
+        run: |
+          echo "📥 Fetching latest ECS task logs..."
+          LOG_STREAM=$(aws logs describe-log-streams \
+            --log-group-name "/ecs/$ECS_SERVICE" \
+            --order-by "LastEventTime" \
+            --descending \
+            --query "logStreams[0].logStreamName" \
+            --output text)
+          
+          echo "📄 Log stream: $LOG_STREAM"
+          echo "📝 Last 20 log events:"
+          aws logs get-log-events \
+            --log-group-name "/ecs/$ECS_SERVICE" \
+            --log-stream-name "$LOG_STREAM" \
+            --limit 20 \
+            --output text
