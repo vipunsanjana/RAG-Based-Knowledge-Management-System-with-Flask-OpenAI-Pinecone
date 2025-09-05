@@ -7,5 +7,5 @@ pypdf==3.9.0
 tiktoken==0.5.1
 unstructured==0.10.30
 flask==2.3.3
-pinecone-client==2.2.1
+pinecone
 flask-cors==3.0.10

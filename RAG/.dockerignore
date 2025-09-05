@@ -1,0 +1,47 @@
+# Python cache & bytecode
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.pkl
+
+# Virtual environments
+.env
+.venv
+venv/
+ENV/
+env.bak/
+
+# Pip / poetry cache
+*.egg-info/
+.eggs/
+*.egg
+pip-wheel-metadata/
+__pycache__/
+
+# Tests & coverage
+tests/
+*.cover
+.coverage
+coverage.xml
+htmlcov/
+
+# Logs
+*.log
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.vscode
+.idea
+*.swp
+
+# Local environment files
+.env.local
+.env.development
+.env.production
+*.secret
+
+# Docker-related
+docker-compose.override.yml
+Dockerfile.dev

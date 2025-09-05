@@ -1,0 +1,21 @@
+# dependencies
+node_modules
+npm-debug.log
+yarn-error.log
+
+# local env files
+.env
+.env.*.local
+
+# build output (we only keep /dist from build stage)
+dist
+build
+
+# editor files
+.vscode
+.idea
+*.swp
+
+# OS files
+.DS_Store
+Thumbs.db
